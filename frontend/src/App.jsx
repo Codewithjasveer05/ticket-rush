@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
+let adminKey = ''; // only needed when the app is online
+
 async function api(path, options = {}) {
   const res = await fetch('/api' + path, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
     ...options,
   });
   let data = {};
@@ -137,9 +139,11 @@ export default function App() {
 
   // Test controls: change ticket count and/or clear everything
   const [newTotal, setNewTotal] = useState('');
+  const [keyInput, setKeyInput] = useState('');
   const applyTotal = async (reset) => {
     const total = Number(newTotal || info?.total);
     const r = await post('/admin/tickets', { total, reset });
+    if (r.status === 401 || r.status === 403) return setNote('Wrong or missing admin key.');
     if (!r.ok) return setNote('Enter a whole number of tickets (1 or more).');
     if (reset) localStorage.removeItem('userId');
     location.reload();
@@ -150,6 +154,7 @@ export default function App() {
   const [sim, setSim] = useState(null);
   const runSim = async (mode) => {
     const r = await post('/admin/simulate', { mode, users: Number(simUsers) });
+    if (r.status === 401 || r.status === 403) return setNote('Wrong or missing admin key.');
     if (r.status === 409) return setNote('A simulation is already running. Wait for it to finish.');
     if (!r.ok) return setNote('Enter a number of people from 1 to 5000.');
     setNote('');
@@ -246,7 +251,15 @@ export default function App() {
 
         {showTools && (
           <>
-            <div className="muted">Tickets</div>
+            <div className="muted">Admin key (only needed when the app is online)</div>
+            <input
+              type="password"
+              placeholder="Admin key"
+              value={keyInput}
+              onChange={(e) => { setKeyInput(e.target.value); adminKey = e.target.value; }}
+            />
+
+            <div className="muted" style={{ marginTop: 16 }}>Tickets</div>
             <input
               type="number"
               min="1"
@@ -256,53 +269,3 @@ export default function App() {
             />
             <div className="row">
               <button className="alt" onClick={() => applyTotal(false)}>Set tickets</button>
-              <button className="alt" onClick={() => applyTotal(true)}>Set + reset all</button>
-            </div>
-
-            <div className="muted" style={{ marginTop: 16 }}>
-              Crowd simulator (tip: set tickets to 200 first)
-            </div>
-            <input
-              type="number"
-              min="1"
-              max="5000"
-              placeholder="Number of people"
-              value={simUsers}
-              onChange={(e) => setSimUsers(e.target.value)}
-            />
-            <div className="row">
-              <button className="alt" disabled={sim && sim.running} onClick={() => runSim('direct')}>
-                NO protection
-              </button>
-              <button className="alt" disabled={sim && sim.running} onClick={() => runSim('queue')}>
-                WITH waiting room
-              </button>
-            </div>
-
-            {sim && (
-              <div className="simbox">
-                <div className="simtitle">
-                  <b>{sim.mode === 'direct' ? 'No protection' : 'With waiting room'}</b>
-                  <span>{(sim.elapsedMs / 1000).toFixed(1)} s {sim.running ? '· running…' : '· finished'}</span>
-                </div>
-                <div className="simgrid">
-                  <div><span>Got a ticket</span><b>{sim.gotTicket}</b></div>
-                  <div><span>Told “sold out”</span><b>{sim.soldOut}</b></div>
-                  <div className={sim.timedOut ? 'badtile' : ''}><span>Gave up after 5 s</span><b>{sim.timedOut}</b></div>
-                  <div className={sim.errors ? 'badtile' : ''}><span>Errors</span><b>{sim.errors}</b></div>
-                  <div><span>Still waiting</span><b>{sim.pending}</b></div>
-                  {sim.mode === 'queue'
-                    ? <div><span>In waiting room</span><b>{sim.inLine}</b></div>
-                    : <div className={sim.wasted ? 'badtile' : ''}><span>Work wasted on people who left</span><b>{sim.wasted}</b></div>}
-                  <div><span>Most requests inside server at once</span><b>{sim.peakInside}</b></div>
-                  <div><span>Slowest server response</span><b>{sim.slowestMs} ms</b></div>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-      </div>
-    </div>
-  );
-}

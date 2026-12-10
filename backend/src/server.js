@@ -1,4 +1,7 @@
 import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import cors from 'cors';
 import { config, keys } from './config.js';
 import { pool } from './db.js';
@@ -115,7 +118,20 @@ app.get('/api/my-order', async (req, res) => {
   res.json({ order: { id: o.id, status: o.status, expiresAt: o.expires_at } });
 });
 
-// ---------- Testing helper (remove in real production) ----------
+// ---------- Admin protection ----------
+// Online (NODE_ENV=production) the admin and simulator routes need ADMIN_KEY.
+// Locally, with no ADMIN_KEY set, they stay open so testing is easy.
+app.use('/api/admin', (req, res, next) => {
+  const key = process.env.ADMIN_KEY;
+  if (!key) {
+    if (process.env.NODE_ENV === 'production') return res.status(403).json({ error: 'ADMIN_DISABLED' });
+    return next();
+  }
+  if (req.get('x-admin-key') !== key) return res.status(401).json({ error: 'BAD_ADMIN_KEY' });
+  next();
+});
+
+// ---------- Testing helper ----------
 app.post('/api/admin/reset', async (req, res) => {
   await resetEvent();
   res.json({ ok: true });
@@ -268,10 +284,20 @@ app.get('/api/admin/simulate/status', (req, res) => {
   });
 });
 
+// ---------- Serve the built React app (production) ----------
+const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(dist, 'index.html'));
+  });
+}
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'SERVER_ERROR' });
 });
 
 await startWorkers();
-app.listen(config.port, () => console.log(`API running on http://localhost:${config.port}`)); 
+app.listen(config.port, () => console.log(`API running on http://localhost:${config.port}`));
