@@ -144,6 +144,7 @@ export default function App() {
     const total = Number(newTotal || info?.total);
     const r = await post('/admin/tickets', { total, reset });
     if (r.status === 401 || r.status === 403) return setNote('Wrong or missing admin key.');
+    if (r.data.error === 'DEMO_LIMIT') return setNote('The live demo allows up to 500 tickets.');
     if (!r.ok) return setNote('Enter a whole number of tickets (1 or more).');
     if (reset) localStorage.removeItem('userId');
     location.reload();
@@ -156,6 +157,8 @@ export default function App() {
     const r = await post('/admin/simulate', { mode, users: Number(simUsers) });
     if (r.status === 401 || r.status === 403) return setNote('Wrong or missing admin key.');
     if (r.status === 409) return setNote('A simulation is already running. Wait for it to finish.');
+    if (r.status === 429) return setNote('Please wait a few seconds before running another simulation.');
+    if (r.data.error === 'DEMO_LIMIT') return setNote('The live demo allows up to 500 people.');
     if (!r.ok) return setNote('Enter a number of people from 1 to 5000.');
     setNote('');
     setSim({
@@ -251,7 +254,7 @@ export default function App() {
 
         {showTools && (
           <>
-            <div className="muted">Admin key (only needed when the app is online)</div>
+            <div className="muted">Admin key (optional: only the owner needs it)</div>
             <input
               type="password"
               placeholder="Admin key"

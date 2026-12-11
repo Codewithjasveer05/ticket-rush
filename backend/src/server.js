@@ -119,15 +119,20 @@ app.get('/api/my-order', async (req, res) => {
 });
 
 // ---------- Admin protection ----------
-// Online (NODE_ENV=production) the admin and simulator routes need ADMIN_KEY.
-// Locally, with no ADMIN_KEY set, they stay open so testing is easy.
+// PUBLIC_DEMO=true: anyone can use the test controls and the simulator, with safe limits.
+// ADMIN_KEY (optional): the owner sends it in the "Admin key" box to remove those limits.
+// Production with neither set: admin routes are switched off.
+// Local (not production): everything stays open, no limits.
+const PUBLIC_DEMO = process.env.PUBLIC_DEMO === 'true';
+const DEMO_MAX_USERS = 500;
+const DEMO_MAX_TICKETS = 500;
+const DEMO_COOLDOWN_MS = 15000;
 app.use('/api/admin', (req, res, next) => {
   const key = process.env.ADMIN_KEY;
-  if (!key) {
-    if (process.env.NODE_ENV === 'production') return res.status(403).json({ error: 'ADMIN_DISABLED' });
-    return next();
-  }
-  if (req.get('x-admin-key') !== key) return res.status(401).json({ error: 'BAD_ADMIN_KEY' });
+  if (key && req.get('x-admin-key') === key) return next(); // owner: no limits
+  if (PUBLIC_DEMO) { req.demoLimits = true; return next(); }
+  if (key) return res.status(401).json({ error: 'BAD_ADMIN_KEY' });
+  if (process.env.NODE_ENV === 'production') return res.status(403).json({ error: 'ADMIN_DISABLED' });
   next();
 });
 
@@ -143,6 +148,9 @@ app.post('/api/admin/tickets', async (req, res) => {
   const total = Number(req.body.total);
   if (!Number.isInteger(total) || total < 1 || total > 100000) {
     return res.status(400).json({ error: 'BAD_TOTAL' });
+  }
+  if (req.demoLimits && total > DEMO_MAX_TICKETS) {
+    return res.status(400).json({ error: 'DEMO_LIMIT' });
   }
   if (req.body.reset) await resetEvent();
   await pool.query('UPDATE events SET total_tickets = $1 WHERE id = $2', [total, config.eventId]);
@@ -263,7 +271,11 @@ app.post('/api/admin/simulate', async (req, res) => {
   if (!Number.isInteger(users) || users < 1 || users > 5000) {
     return res.status(400).json({ error: 'BAD_USERS' });
   }
+  if (req.demoLimits && users > DEMO_MAX_USERS) return res.status(400).json({ error: 'DEMO_LIMIT' });
   if (sim && !sim.finishedAt) return res.status(409).json({ error: 'ALREADY_RUNNING' });
+  if (req.demoLimits && sim && Date.now() - sim.finishedAt < DEMO_COOLDOWN_MS) {
+    return res.status(429).json({ error: 'COOLDOWN' });
+  }
 
   await resetEvent(); // start clean: no old orders, empty line
   await redis.del(keys.soldOut);
