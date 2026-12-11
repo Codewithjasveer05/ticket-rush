@@ -269,3 +269,53 @@ export default function App() {
             />
             <div className="row">
               <button className="alt" onClick={() => applyTotal(false)}>Set tickets</button>
+              <button className="alt" onClick={() => applyTotal(true)}>Set + reset all</button>
+            </div>
+
+            <div className="muted" style={{ marginTop: 16 }}>
+              Crowd simulator (tip: set tickets to 200 first)
+            </div>
+            <input
+              type="number"
+              min="1"
+              max="5000"
+              placeholder="Number of people"
+              value={simUsers}
+              onChange={(e) => setSimUsers(e.target.value)}
+            />
+            <div className="row">
+              <button className="alt" disabled={sim && sim.running} onClick={() => runSim('direct')}>
+                NO protection
+              </button>
+              <button className="alt" disabled={sim && sim.running} onClick={() => runSim('queue')}>
+                WITH waiting room
+              </button>
+            </div>
+
+            {sim && (
+              <div className="simbox">
+                <div className="simtitle">
+                  <b>{sim.mode === 'direct' ? 'No protection' : 'With waiting room'}</b>
+                  <span>{(sim.elapsedMs / 1000).toFixed(1)} s {sim.running ? '· running…' : '· finished'}</span>
+                </div>
+                <div className="simgrid">
+                  <div><span>Got a ticket</span><b>{sim.gotTicket}</b></div>
+                  <div><span>Told “sold out”</span><b>{sim.soldOut}</b></div>
+                  <div className={sim.timedOut ? 'badtile' : ''}><span>Gave up after 5 s</span><b>{sim.timedOut}</b></div>
+                  <div className={sim.errors ? 'badtile' : ''}><span>Errors</span><b>{sim.errors}</b></div>
+                  <div><span>Still waiting</span><b>{sim.pending}</b></div>
+                  {sim.mode === 'queue'
+                    ? <div><span>In waiting room</span><b>{sim.inLine}</b></div>
+                    : <div className={sim.wasted ? 'badtile' : ''}><span>Work wasted on people who left</span><b>{sim.wasted}</b></div>}
+                  <div><span>Most requests inside server at once</span><b>{sim.peakInside}</b></div>
+                  <div><span>Slowest server response</span><b>{sim.slowestMs} ms</b></div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      </div>
+    </div>
+  );
+}
